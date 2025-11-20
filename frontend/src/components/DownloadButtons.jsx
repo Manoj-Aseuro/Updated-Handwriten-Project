@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 function download(filename, content, mime = 'application/json') {
   const blob = new Blob([content], { type: mime });
@@ -12,13 +12,14 @@ function download(filename, content, mime = 'application/json') {
   URL.revokeObjectURL(url);
 }
 
-export default function DownloadButtons({ data }) {
+export default function DownloadButtons({ data, onSaved }) {
+  const [saving, setSaving] = useState(false);
+
   const exportJSON = () => {
     download('extracted.json', JSON.stringify(data, null, 2), 'application/json');
   };
 
   const exportCSV = () => {
-    // Simple CSV flatten top-level keys
     if (!data) return;
     const rows = [];
     const header = [];
@@ -42,11 +43,50 @@ export default function DownloadButtons({ data }) {
     }
   };
 
+  const saveToDatabase = async () => {
+    try {
+      setSaving(true);
+      const filename = data.source_filename || 'extracted_form.json';
+      
+      const response = await fetch('/api/forms', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          original_filename: filename,
+          extracted_json: data,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to save to database');
+      }
+
+      const result = await response.json();
+      alert(`✅ Successfully saved to database! Record ID: ${result.id}`);
+      if (onSaved) {
+        onSaved();
+      }
+    } catch (err) {
+      alert(`❌ Error: ${err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="download-buttons">
-      <button className="btn primary" onClick={exportJSON}>Download JSON</button>
-      <button className="btn" onClick={exportCSV}>Download CSV</button>
-      <button className="btn outline" onClick={copyJSON}>Copy JSON</button>
+      <button 
+        className="btn primary" 
+        onClick={saveToDatabase}
+        disabled={saving}
+      >
+        {saving ? '⏳ Saving...' : '💾 Save to Database'}
+      </button>
+      <button className="btn" onClick={exportJSON}>📥 Download JSON</button>
+      <button className="btn" onClick={exportCSV}>📊 Download CSV</button>
+      <button className="btn outline" onClick={copyJSON}>📋 Copy JSON</button>
     </div>
   );
 }

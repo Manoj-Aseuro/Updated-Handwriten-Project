@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./backend:/app
+      - backend_db:/app/instance
+    environment:
+      - FLASK_APP=main.py
+      - FLASK_ENV=development
+    command: python main.py
+    networks:
+      - fullstack
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - REACT_APP_API_URL=http://backend:5000
+    depends_on:
+      - backend
+    networks:
+      - fullstack
+
+volumes:
+  backend_db:
+
+networks:
+  fullstack:
+    driver: bridge

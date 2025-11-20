@@ -1,32 +1,21 @@
-import React, { useState } from "react";
+import React from "react";
+import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import "./App.css";
-import UploadForm from "./components/UploadForm";
-import OutputViewer from "./components/OutputViewer";
-import DownloadButtons from "./components/DownloadButtons";
+import Dashboard from "./components/Dashboard";
+import ViewRecords from "./components/ViewRecords";
+import ViewRecord from "./components/ViewRecord";
+import EditRecord from "./components/EditRecord";
 
 export default function App() {
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
   return (
-    <div className="app-root center-screen">
-      <div className="container">
-        <UploadForm onResult={setResult} setError={setError} setLoading={setLoading} />
-
-        <div style={{ height: 18 }} />
-
-        <OutputViewer result={result} />
-
-        {result && (
-          <div style={{ marginTop: 12 }}>
-            <DownloadButtons data={result} />
-          </div>
-        )}
-
-        {error && <div className="error-banner">{error}</div>}
-      </div>
-    </div>
+    <Router>
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/records" element={<ViewRecords />} />
+        <Route path="/view/:id" element={<ViewRecord />} />
+        <Route path="/edit/:id" element={<EditRecord />} />
+      </Routes>
+    </Router>
   );
 }
 

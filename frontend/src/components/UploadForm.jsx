@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-export default function UploadForm({ onResult, setError, setLoading }) {
+export default function UploadForm({ onResult, setError, setLoading, onFormSaved }) {
   const [previewSrc, setPreviewSrc] = useState(null);
 
   const handleFile = async (e) => {

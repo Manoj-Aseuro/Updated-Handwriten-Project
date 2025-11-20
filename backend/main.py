@@ -1,17 +1,33 @@
-
+"""
+Main Flask application with OCR extraction and CRUD database operations
+"""
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import pytesseract
 from PIL import Image
 import io
 import re
+import json
+
+# Import database and CRUD functions
+from database import init_db, db
+from models import ExtractedForm
+import crud
 
 app = Flask(__name__)
 CORS(app)
 
+# Initialize database
+init_db(app)
+
+# ==================== OCR EXTRACTION ROUTE ====================
+
 @app.route("/extract", methods=["POST"])
 def extract():
-    # Check if file is in the request
+    """
+    Extract text from uploaded image and perform OCR
+    Returns structured JSON with extracted form data
+    """
     if "file" not in request.files:
         return jsonify({"error": "No file provided"}), 400
 
@@ -26,7 +42,7 @@ def extract():
         # Extract text using Tesseract OCR
         extracted_text = pytesseract.image_to_string(img)
 
-        # Basic parsing heuristics to produce structured output similar to parse_ocr.py
+        # Basic parsing heuristics to produce structured output
         raw = extracted_text
         lines = [l.strip() for l in raw.splitlines() if l.strip()]
 
@@ -35,7 +51,6 @@ def extract():
             for i, l in enumerate(lw):
                 for lab in labels:
                     if lab in l:
-                        # return next non-empty lines joined
                         found = []
                         j = i + 1
                         while j < len(lines) and len(found) < max_lines:
@@ -66,7 +81,6 @@ def extract():
         first = find_after(['first name', 'first narne', 'first'])
         last = find_after(['last name', 'last'])
         email = None
-        # find any line with @
         for l in lines:
             if '@' in l:
                 email = normalize_email(l)
@@ -82,7 +96,6 @@ def extract():
         clinician = find_after(['clinican name', 'clinician name', 'clinican'])
         clinician_npi = find_after(['npi'])
 
-        # consent paragraph capture
         consent = None
         m = re.search(r'(By providing[\s\S]{0,400})', raw, re.IGNORECASE)
         if not m:
@@ -90,7 +103,6 @@ def extract():
         if m:
             consent = m.group(1).strip()
 
-        # zip code heuristic
         zip_match = re.search(r'\b(\d{5})(?:-\d{4})?\b', raw)
         zip_code = zip_match.group(1) if zip_match else None
 
@@ -122,5 +134,105 @@ def extract():
     except Exception as e:
         return jsonify({"error": f"Error processing image: {str(e)}"}), 500
 
+
+# ==================== CRUD OPERATIONS ====================
+
+@app.route("/api/forms", methods=["GET"])
+def get_forms():
+    """Get all extracted forms"""
+    try:
+        forms = crud.get_all_forms()
+        return jsonify([form.to_dict_flat() for form in forms]), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/forms/<int:form_id>", methods=["GET"])
+def get_form(form_id):
+    """Get a single form by ID"""
+    try:
+        form = crud.get_form(form_id)
+        if not form:
+            return jsonify({"error": "Form not found"}), 404
+        return jsonify(form.to_dict()), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/forms", methods=["POST"])
+def create_form():
+    """Create and save extracted form to database"""
+    try:
+        data = request.get_json()
+        if not data or 'original_filename' not in data or 'extracted_json' not in data:
+            return jsonify({"error": "Missing required fields"}), 400
+        
+        form = crud.create_form(data['original_filename'], data['extracted_json'])
+        return jsonify(form.to_dict()), 201
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/forms/<int:form_id>", methods=["PUT"])
+def update_form(form_id):
+    """Update an existing form"""
+    try:
+        data = request.get_json()
+        if not data or 'extracted_json' not in data:
+            return jsonify({"error": "Missing extracted_json field"}), 400
+        
+        form = crud.update_form(form_id, data['extracted_json'])
+        if not form:
+            return jsonify({"error": "Form not found"}), 404
+        
+        return jsonify(form.to_dict()), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/forms/<int:form_id>", methods=["DELETE"])
+def delete_form(form_id):
+    """Delete a form by ID"""
+    try:
+        success = crud.delete_form(form_id)
+        if not success:
+            return jsonify({"error": "Form not found"}), 404
+        return jsonify({"message": "Form deleted successfully"}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/forms/search", methods=["GET"])
+def search_forms():
+    """Search forms by filename"""
+    try:
+        query = request.args.get('q', '')
+        if not query:
+            return jsonify([]), 200
+        
+        forms = crud.search_forms(query)
+        return jsonify([form.to_dict_flat() for form in forms]), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/stats", methods=["GET"])
+def get_stats():
+    """Get statistics about stored forms"""
+    try:
+        total = ExtractedForm.query.count()
+        return jsonify({"total_forms": total}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ==================== HEALTH CHECK ====================
+
+@app.route("/health", methods=["GET"])
+def health():
+    """Health check endpoint"""
+    return jsonify({"status": "ok"}), 200
+
+
 if __name__ == "__main__":
-    app.run(port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=True)
